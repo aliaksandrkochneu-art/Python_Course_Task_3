@@ -1,0 +1,20 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: auth-config
+data:
+  JWT_ISSUER: kickstart-auth
+  JWT_AUDIENCE: kickstart-core
+  JWT_TTL_SECONDS: "900"
+  REDIS_URL: redis://redis:6379/0
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+  SMTP_SENDER: auth@example.com
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: core-config
+data:
+  JWT_ISSUER: kickstart-auth
+  JWT_AUDIENCE: kickstart-core

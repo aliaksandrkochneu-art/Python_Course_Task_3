@@ -1,0 +1,11 @@
+*
+!pyproject.toml
+!uv.lock
+!.python-version
+!Dockerfile
+!alembic.ini
+!alembic/
+!alembic/**
+!app/
+!app/**
+**/__pycache__

@@ -1,0 +1,104 @@
+name: kickstart-task3
+
+x-auth-env: &auth-env
+  DATABASE_URL: postgresql+asyncpg://auth:${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}@auth-db/auth
+
+x-core-env: &core-env
+  DATABASE_URL: postgresql+asyncpg://core:${CORE_DB_PASSWORD:?Set CORE_DB_PASSWORD}@core-db/core
+
+services:
+  auth-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: auth
+      POSTGRES_DB: auth
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:?Set AUTH_DB_PASSWORD}
+    volumes:
+      - auth-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "auth", "-d", "auth"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  core-db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: core
+      POSTGRES_DB: core
+      POSTGRES_PASSWORD: ${CORE_DB_PASSWORD:?Set CORE_DB_PASSWORD}
+    volumes:
+      - core-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "core", "-d", "core"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:8025:8025"
+  auth-migrate:
+    image: kickstart/auth:0.1.0
+    build: services/auth
+    command: ["alembic", "upgrade", "head"]
+    environment: *auth-env
+    depends_on:
+      auth-db:
+        condition: service_healthy
+  core-migrate:
+    image: kickstart/core:0.1.0
+    build: services/core
+    command: ["alembic", "upgrade", "head"]
+    environment: *core-env
+    depends_on:
+      core-db:
+        condition: service_healthy
+  auth:
+    image: kickstart/auth:0.1.0
+    pull_policy: never
+    environment:
+      <<: *auth-env
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      REDIS_URL: redis://redis:6379/0
+      SMTP_HOST: mailpit
+    depends_on:
+      auth-migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8001:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  core:
+    image: kickstart/core:0.1.0
+    pull_policy: never
+    environment:
+      <<: *core-env
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+    depends_on:
+      core-migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8002:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  auth-data:
+  core-data:
